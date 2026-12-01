@@ -2,9 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Collection } from 'discord.js';
 import maintenanceCommand from '../../src/commands/Developer/maintenance.js';
+import botStatusCommand from '../../src/commands/Developer/bot-status.js';
 import dmRemoveCommand from '../../src/commands/Developer/dm-remove.js';
+import dmCommand from '../../src/commands/Moderation/dm.js';
 import messageCreateEvent from '../../src/events/messageCreate.js';
-import { MAINTENANCE_REPLY, restoreMaintenanceMode } from '../../src/utils/maintenanceMode.js';
+import {
+  BOT_PRESENCE_SETTINGS_KEY,
+  BOT_PRESENCE_STATUS_KEY,
+  MAINTENANCE_REPLY,
+  restoreMaintenanceMode,
+  setBotPresenceStatus,
+  setMaintenanceMode,
+} from '../../src/utils/maintenanceMode.js';
 
 function createInteraction(userId, options = {}) {
   return {
@@ -68,6 +77,88 @@ test('developer commands reject users not listed in OWNER_IDS', async () => {
   await maintenanceCommand.execute(interaction, null, client);
 
   assert.match(interaction.replies[0].content, /OWNER_IDS/);
+});
+
+test('bot status is owner-only, persisted, and restored after restart', async () => {
+  const stored = new Map();
+  const presenceUpdates = [];
+  const client = {
+    config: {
+      bot: {
+        commands: { owners: ['12345678901234567'] },
+        presence: { status: 'online', activities: [{ name: 'Jarvis', type: 1 }] },
+      },
+    },
+    user: { setPresence: presence => presenceUpdates.push(presence) },
+    db: {
+      async set(key, value) { stored.set(key, value); },
+      async get(key, fallback) { return stored.has(key) ? stored.get(key) : fallback; },
+    },
+    maintenanceMode: false,
+  };
+  const unauthorized = createInteraction('99999999999999999', { status: 'idle' });
+
+  await botStatusCommand.execute(unauthorized, null, client);
+  assert.match(unauthorized.replies[0].content, /OWNER_IDS/);
+  assert.equal(stored.has(BOT_PRESENCE_STATUS_KEY), false);
+  assert.equal(presenceUpdates.length, 0);
+
+  const ownerInteraction = createInteraction('12345678901234567', {
+    status: 'idle',
+    activity_type: 'watching',
+    activity_message: 'The Bois Studio',
+  });
+  await botStatusCommand.execute(ownerInteraction, null, client);
+
+  assert.deepEqual(stored.get(BOT_PRESENCE_SETTINGS_KEY), {
+    status: 'idle',
+    activity: { name: 'The Bois Studio', type: 3 },
+  });
+  assert.equal(presenceUpdates.at(-1).status, 'idle');
+  assert.deepEqual(presenceUpdates.at(-1).activities, [{ name: 'The Bois Studio', type: 3 }]);
+  assert.match(ownerInteraction.editedReply, /Idle/);
+  assert.match(ownerInteraction.editedReply, /Watching The Bois Studio/);
+
+  client.botPresenceStatus = undefined;
+  client.botPresenceActivity = undefined;
+  await restoreMaintenanceMode(client);
+  assert.equal(client.botPresenceStatus, 'idle');
+  assert.deepEqual(client.botPresenceActivity, { name: 'The Bois Studio', type: 3 });
+  assert.equal(presenceUpdates.at(-1).status, 'idle');
+});
+
+test('maintenance keeps DND active while preserving a saved bot status', async () => {
+  const stored = new Map();
+  const presenceUpdates = [];
+  const client = {
+    config: {
+      bot: {
+        presence: { status: 'online', activities: [{ name: 'Jarvis', type: 1 }] },
+      },
+    },
+    user: { setPresence: presence => presenceUpdates.push(presence) },
+    db: {
+      async set(key, value) { stored.set(key, value); },
+    },
+    maintenanceMode: true,
+    botPresenceStatus: 'online',
+  };
+
+  await setBotPresenceStatus(client, 'idle');
+  assert.equal(presenceUpdates.at(-1).status, 'dnd');
+  await setMaintenanceMode(client, false);
+  assert.equal(presenceUpdates.at(-1).status, 'idle');
+  assert.deepEqual(stored.get(BOT_PRESENCE_SETTINGS_KEY), {
+    status: 'idle',
+    activity: null,
+  });
+});
+
+test('DM command puts required options before optional options', () => {
+  const options = dmCommand.data.toJSON().options;
+  assert.equal(options[0].name, 'message');
+  assert.equal(options[0].required, true);
+  assert.equal(options.slice(1).some(option => option.required), false);
 });
 
 test('DM cleanup deletes only bot-authored messages across history pages', async () => {

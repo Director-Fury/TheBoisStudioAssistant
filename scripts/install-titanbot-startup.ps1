@@ -12,13 +12,16 @@ if (-not (Test-Path $envPath)) {
     Write-Host "Created $envPath from .env.example. Add your Discord token and client ID there."
 }
 
-$dockerCli = Get-Command docker -ErrorAction SilentlyContinue
 $nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
-if (-not $dockerCli -and -not $nodeCommand) {
-    throw 'Install Node.js or Docker Desktop before setting up automatic startup.'
+if (-not $nodeCommand) {
+    throw 'Install Node.js 18 or later before setting up Jarvis. The local control panel requires Node.js.'
 }
-if (-not $dockerCli -and -not (Test-Path (Join-Path $projectRoot 'node_modules'))) {
-    throw 'Node dependencies are missing. Run npm install before setting up automatic startup.'
+$nodeVersion = (& $nodeCommand.Source --version).Trim()
+if ($LASTEXITCODE -ne 0 -or $nodeVersion -notmatch '^v?(?<major>\d+)\.') {
+    throw 'Could not determine the installed Node.js version. Install Node.js 18 or later, then try again.'
+}
+if ([int]$Matches.major -lt 18) {
+    throw "Node.js 18 or later is required; found $nodeVersion."
 }
 
 $environmentText = Get-Content $envPath -Raw
@@ -29,7 +32,29 @@ $guildIdsValue = if ($guildIdsMatch.Success) { $guildIdsMatch.Groups[1].Value.Tr
 $guildIds = @($guildIdsValue -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $hasGuildIds = $guildIds.Count -ge 2 -and (@($guildIds | Where-Object { $_ -match '^\d{17,20}$' }).Count -eq $guildIds.Count) -and (@($guildIds | Select-Object -Unique).Count -eq $guildIds.Count)
 if (-not ($hasToken -and $hasClientId -and $hasGuildIds)) {
-    throw 'Configure a Discord token, client ID, and at least two unique server IDs in GUILD_IDS before installing startup.'
+    Start-Process -FilePath 'notepad.exe' -ArgumentList ('"{0}"' -f $envPath)
+    throw 'Complete DISCORD_TOKEN, CLIENT_ID, and at least two unique GUILD_IDS in the opened .env file, save it, and run Setup Jarvis.bat again.'
+}
+
+$dependenciesInstalled = (Test-Path (Join-Path $projectRoot 'node_modules\express\package.json')) -and
+    (Test-Path (Join-Path $projectRoot 'node_modules\dotenv\package.json'))
+if (-not $dependenciesInstalled) {
+    $npmCommand = Get-Command npm.cmd -ErrorAction SilentlyContinue
+    if (-not $npmCommand) {
+        throw 'npm.cmd was not found. Repair or reinstall Node.js, then run Setup Jarvis.bat again.'
+    }
+
+    Write-Host 'Installing Jarvis dependencies...'
+    Push-Location $projectRoot
+    try {
+        & $npmCommand.Source ci --omit=dev --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) {
+            throw "Dependency installation failed with exit code $LASTEXITCODE."
+        }
+    }
+    finally {
+        Pop-Location
+    }
 }
 
 $powershellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'

@@ -37,16 +37,19 @@ class PostgreSQLDatabase {
             try {
                 await new Promise(resolve => setTimeout(resolve, 100));
 
+                const connectionOptions = pgConfig.useConnectionString
+                    ? { connectionString: pgConfig.url }
+                    : {
+                        host: pgConfig.options.host,
+                        port: pgConfig.options.port,
+                        database: pgConfig.options.database,
+                        user: pgConfig.options.user,
+                        password: pgConfig.options.password,
+                        ssl: pgConfig.options.ssl,
+                    };
+
                 this.pool = new pg.Pool({
-                    
-                    host: pgConfig.options.host,
-                    port: pgConfig.options.port,
-                    database: pgConfig.options.database,
-                    user: pgConfig.options.user,
-                    password: pgConfig.options.password,
-                    ssl: pgConfig.options.ssl,
-                    
-                    
+                    ...connectionOptions,
                     max: pgConfig.options.max,
                     min: pgConfig.options.min,
                     idleTimeoutMillis: pgConfig.options.idleTimeoutMillis,

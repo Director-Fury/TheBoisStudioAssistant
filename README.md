@@ -143,6 +143,16 @@ containers for maintenance or other platform events; this is not a guaranteed
 uptime service. Check Worker and Container logs in the Cloudflare dashboard if
 the bot does not come online.
 
+### Neon PostgreSQL
+
+The local Node.js app can use a Neon PostgreSQL branch by setting up the Neon
+CLI in the project and running `neon deploy`. The CLI pulls `DATABASE_URL` and
+`DATABASE_URL_UNPOOLED` into `.env` (or `.env.local` if `.env` does not exist).
+The app uses the pooled `DATABASE_URL`; migrations, backups, and restore
+operations prefer `DATABASE_URL_UNPOOLED` for direct connections. Both URLs
+are secrets and must not be committed. When `DATABASE_URL` is present, it takes
+precedence over legacy `POSTGRES_*` connection settings.
+
 ### Lovable dashboard and Supabase
 
 The optional dashboard bridge syncs redacted slash-command outcomes and level
@@ -185,13 +195,26 @@ Command logs store command names and outcomes, not option values or message
 content. Supabase syncing is optional; the bot continues using its configured
 primary PostgreSQL database for bot operation.
 
-#### Start automatically when Windows signs in
+#### Easy Windows setup and startup
 
-On Windows, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\install-titanbot-startup.ps1` once from the project folder. It creates `.env` from `.env.example` if needed, registers the Jarvis - TBS sign-in task, and creates a desktop shortcut. Configure the Discord token, client ID, two server IDs, and owner IDs in `.env`; Jarvis - TBS then starts at the next Windows sign-in. The laptop must be signed in and connected to the internet.
+Install Node.js 18 or later, clone the project, and double-click
+`Setup Jarvis.bat`. On first run it creates `.env` from `.env.example` and
+opens it if the Discord token, client ID, or server IDs still need configuring.
+Save the file and double-click the setup file again. The setup installs any
+missing runtime dependencies automatically. It then
+registers Jarvis to start at Windows sign-in and creates a desktop shortcut.
+
+For the same bot data on your laptop and desktop, configure the same Neon
+`DATABASE_URL` in each device's local `.env` file. Keep `.env` private and do
+not commit or send it through public channels. Docker Compose uses that URL
+when configured; otherwise it uses the local PostgreSQL container.
 
 Open **Jarvis - TBS** from the desktop to launch the local web control panel. It shows task status and recent logs, lets you edit supported settings, and can start, stop, or restart the bot. Start, stop, and restart require a staff control password created on first use. The panel binds to `127.0.0.1`; saved settings apply after the bot restarts.
 
-The task uses Docker Compose and its persistent PostgreSQL service when Docker Desktop is installed. Otherwise, it runs the bot directly with Node.js. In this direct mode, the bot's built-in in-memory database fallback loses stored bot data when the process restarts. Startup output is recorded in `logs/startup.log`.
+The task uses Docker Compose when Docker Desktop is installed. Otherwise, it
+runs the bot directly with Node.js. If PostgreSQL is unavailable, the bot
+falls back to in-memory storage and data is lost when the process restarts.
+Startup output is recorded in `logs/startup.log`.
 
 ### Developer-only commands
 
@@ -293,9 +316,9 @@ docker pull ghcr.io/codebymitch/titanbot:main
    psql -c "GRANT ALL PRIVILEGES ON DATABASE titanbot TO titanbot;"
    ```
 
-5. **Test Database Connection**
+5. **Initialize the Database Schema**
    ```bash
-   npm run test-postgres
+   npm run migrate
    ```
 
 6. **Start the Bot**

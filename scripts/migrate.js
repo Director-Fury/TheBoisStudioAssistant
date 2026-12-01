@@ -10,10 +10,15 @@ dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
 const { Pool } = pg;
 
-const pool = new Pool({
-  connectionString: process.env.POSTGRES_URL,
-  ssl: false,
-});
+const databaseUrl = process.env.DATABASE_URL_UNPOOLED
+  || process.env.DATABASE_URL
+  || process.env.POSTGRES_URL;
+
+if (!databaseUrl) {
+  throw new Error('Missing database URL. Set DATABASE_URL_UNPOOLED, DATABASE_URL, or POSTGRES_URL.');
+}
+
+const pool = new Pool({ connectionString: databaseUrl });
 
 const migrationTable = process.env.POSTGRES_MIGRATION_TABLE || 'schema_migrations';
 const migrationTablePattern = /^[a-z_][a-z0-9_]*$/;

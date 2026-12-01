@@ -503,14 +503,16 @@ export function validateConfig(config) {
 
   
   if (process.env.NODE_ENV === 'production') {
-    if (!process.env.POSTGRES_HOST) {
-      errors.push("PostgreSQL host is required in production (POSTGRES_HOST environment variable)");
-    }
-    if (!process.env.POSTGRES_USER) {
-      errors.push("PostgreSQL user is required in production (POSTGRES_USER environment variable)");
-    }
-    if (!process.env.POSTGRES_PASSWORD) {
-      errors.push("PostgreSQL password is required in production (POSTGRES_PASSWORD environment variable)");
+    if (!process.env.DATABASE_URL) {
+      if (!process.env.POSTGRES_HOST) {
+        errors.push("PostgreSQL host or DATABASE_URL is required in production");
+      }
+      if (!process.env.POSTGRES_USER) {
+        errors.push("PostgreSQL user is required in production when DATABASE_URL is not set");
+      }
+      if (!process.env.POSTGRES_PASSWORD) {
+        errors.push("PostgreSQL password is required in production when DATABASE_URL is not set");
+      }
     }
   }
 

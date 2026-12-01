@@ -5,6 +5,7 @@
   "main": "src/app.js",
   "type": "module",
   "scripts": {
+    "build": "node scripts/build.js",
     "start": "node src/app.js",
     "test": "node --test tests/**/*.test.js",
     "migrate": "node scripts/migrate.js apply",
@@ -17,6 +18,8 @@
   "dependencies": {
     "@discordjs/rest": "^2.6.1",
     "@discordjs/voice": "^0.16.1",
+    "@neon/config": "^1.14.9",
+    "@neon/env": "^2.1.12",
     "axios": "^1.15.2",
     "discord-player": "^6.7.0",
     "discord.js": "^14.15.3",

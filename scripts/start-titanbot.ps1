@@ -9,6 +9,7 @@ $dockerDesktopCandidates = @(
     (Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'),
     (Join-Path $env:LOCALAPPDATA 'Docker\Docker\Docker Desktop.exe')
 )
+$dockerDesktop = $dockerDesktopCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 
 New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
 Start-Transcript -Path $logPath -Append | Out-Null
@@ -32,13 +33,9 @@ try {
 
     Push-Location $projectRoot
     try {
-        if ($dockerCommand) {
+        if ($dockerCommand -and $dockerDesktop) {
             $dockerCli = $dockerCommand.Source
-            $dockerDesktop = $dockerDesktopCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
             if (-not (Get-Process -Name 'Docker Desktop' -ErrorAction SilentlyContinue)) {
-                if (-not $dockerDesktop) {
-                    throw 'Docker CLI is installed, but Docker Desktop was not found in its usual install locations.'
-                }
                 Start-Process -FilePath $dockerDesktop
             }
 
@@ -59,11 +56,15 @@ try {
             & $dockerCli compose up -d
         }
         else {
+            if ($dockerCommand -and -not $dockerDesktop) {
+                Write-Host 'Docker Desktop was not found; starting with Node.js instead.'
+            }
             if (-not $nodeCommand) {
                 throw 'Docker Desktop is not installed and node.exe was not found.'
             }
-            if (-not (Test-Path (Join-Path $projectRoot 'node_modules'))) {
-                throw 'Node dependencies are missing. Install them with npm install before starting TitanBot.'
+            if (-not (Test-Path (Join-Path $projectRoot 'node_modules\express\package.json')) -or
+                -not (Test-Path (Join-Path $projectRoot 'node_modules\dotenv\package.json'))) {
+                throw 'Node dependencies are missing. Run Setup Jarvis.bat to install them before starting Jarvis.'
             }
 
             & $nodeCommand.Source (Join-Path $projectRoot 'src\app.js')

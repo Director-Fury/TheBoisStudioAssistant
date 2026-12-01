@@ -49,7 +49,8 @@ const validatedTables = Object.fromEntries(
 
 
 export const pgConfig = {
-    url: process.env.POSTGRES_URL || 'postgresql://localhost:5432/titanbot',
+    url: process.env.DATABASE_URL || process.env.POSTGRES_URL || 'postgresql://localhost:5432/titanbot',
+    useConnectionString: Boolean(process.env.DATABASE_URL),
     
     options: {
         
@@ -106,7 +107,7 @@ export const pgConfig = {
     
     features: {
         pooling: true,
-        ssl: process.env.POSTGRES_SSL === 'true',
+        ssl: Boolean(process.env.DATABASE_URL) || process.env.POSTGRES_SSL === 'true',
         
         metrics: true,
         

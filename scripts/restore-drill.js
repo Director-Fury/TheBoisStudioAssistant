@@ -100,9 +100,11 @@ function buildDatabaseUrlWithName(databaseUrl, databaseName) {
 
 async function run() {
   const args = parseArgs(process.argv.slice(2));
-  const sourceDatabaseUrl = process.env.POSTGRES_URL;
+  const sourceDatabaseUrl = process.env.DATABASE_URL_UNPOOLED
+    || process.env.DATABASE_URL
+    || process.env.POSTGRES_URL;
   if (!sourceDatabaseUrl) {
-    throw new Error('Missing required environment variable: POSTGRES_URL');
+    throw new Error('Missing database URL. Set DATABASE_URL_UNPOOLED, DATABASE_URL, or POSTGRES_URL.');
   }
 
   const keepDrillDatabase = args['keep-db'] === true || args['keep-db'] === 'true';

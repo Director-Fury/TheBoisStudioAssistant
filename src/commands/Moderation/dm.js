@@ -16,6 +16,12 @@ export default {
     data: new SlashCommandBuilder()
         .setName("dm")
         .setDescription("Send a direct message to a user (Staff only)")
+        .addStringOption(option =>
+            option
+                .setName("message")
+                .setDescription("The message to send")
+                .setRequired(true)
+        )
         .addUserOption(option =>
             option
                 .setName("user")
@@ -29,12 +35,6 @@ export default {
                 .setMinLength(17)
                 .setMaxLength(20)
                 .setRequired(false)
-        )
-        .addStringOption(option =>
-            option
-                .setName("message")
-                .setDescription("The message to send")
-                .setRequired(true)
         )
         .addBooleanOption(option =>
             option

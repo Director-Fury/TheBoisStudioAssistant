@@ -77,10 +77,14 @@ function runCommand(command, args) {
 async function run() {
   const args = parseArgs(process.argv.slice(2));
   const backupDir = path.resolve(args['backup-dir'] || process.env.BACKUP_DIR || path.join(process.cwd(), 'backups'));
-  const targetUrl = args['target-url'] || process.env.POSTGRES_RESTORE_URL || process.env.POSTGRES_URL;
+  const targetUrl = args['target-url']
+    || process.env.POSTGRES_RESTORE_URL
+    || process.env.DATABASE_URL_UNPOOLED
+    || process.env.DATABASE_URL
+    || process.env.POSTGRES_URL;
 
   if (!targetUrl) {
-    throw new Error('Missing target database URL. Set POSTGRES_RESTORE_URL or POSTGRES_URL.');
+    throw new Error('Missing target database URL. Set POSTGRES_RESTORE_URL, DATABASE_URL_UNPOOLED, DATABASE_URL, or POSTGRES_URL.');
   }
 
   if (!args.confirm) {
@@ -96,7 +100,6 @@ async function run() {
   logger.warn('Starting database restore', {
     event: 'restore.start',
     inputPath,
-    targetUrl,
     dropSchema
   });
 
@@ -123,8 +126,7 @@ async function run() {
 
   logger.info('Database restore completed', {
     event: 'restore.completed',
-    inputPath,
-    targetUrl
+    inputPath
   });
 }
 

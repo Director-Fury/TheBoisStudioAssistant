@@ -251,9 +251,6 @@ const registeredNames = new Set();
             
             const guild = await client.guilds.fetch(guildId);
             
-            const existingCommands = await guild.commands.fetch();
-            logger.info(`Found ${existingCommands.size} existing guild commands`);
-            
             const MAX_COMMANDS = 100;
             let commandsToRegister = commands;
             
@@ -283,17 +280,6 @@ const registeredNames = new Set();
                 
             } catch (error) {
                 logger.error('Failed to register commands:', error);
-                
-                if (existingCommands.size > 0) {
-                    logger.info('Attempting to restore previous commands due to registration failure...');
-                    try {
-                        await guild.commands.set(existingCommands.map(cmd => cmd));
-                        logger.info('Successfully restored previous commands');
-                    } catch (restoreError) {
-                        logger.error('Failed to restore previous commands:', restoreError);
-                    }
-                }
-                
                 throw error;
             }
         }
