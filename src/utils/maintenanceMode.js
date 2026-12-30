@@ -1,12 +1,14 @@
 export const MAINTENANCE_MODE_KEY = 'bot:maintenance_mode';
 export const BOT_PRESENCE_STATUS_KEY = 'bot:presence_status';
 export const BOT_PRESENCE_SETTINGS_KEY = 'bot:presence_settings';
+export const MAINTENANCE_DM_QUEUE_KEY = 'bot:maintenance_dm_queue';
 export const MAINTENANCE_REPLY =
   'Sorry, The Bois Studio Maintainence is currently working on me. I will notify them when they are done';
 
 const ALLOWED_PRESENCE_STATUSES = new Set(['online', 'idle', 'dnd', 'invisible']);
 const ALLOWED_ACTIVITY_TYPES = new Set([0, 2, 3, 5]);
 const MAX_ACTIVITY_NAME_LENGTH = 128;
+const MAX_QUEUED_DMS = 500;
 
 function applyPresence(client) {
   client.user.setPresence({
@@ -93,4 +95,76 @@ export async function setMaintenanceMode(client, enabled) {
   await client.db.set(MAINTENANCE_MODE_KEY, enabled);
   client.maintenanceMode = enabled;
   applyPresence(client);
+
+  if (!enabled) {
+    await flushMaintenanceDmQueue(client);
+  }
+}
+
+export async function queueMaintenanceDm(client, message) {
+  const channelId = client.config?.bot?.supportDmLogChannelId;
+  if (!channelId) {
+    return;
+  }
+
+  const queue = await client.db.get(MAINTENANCE_DM_QUEUE_KEY, []);
+  if (!Array.isArray(queue)) {
+    throw new Error('Stored maintenance DM queue is invalid.');
+  }
+  if (queue.length >= MAX_QUEUED_DMS) {
+    throw new Error('Maintenance DM queue is full.');
+  }
+
+  const attachments = [...message.attachments.values()].map(attachment => attachment.url);
+  queue.push({
+    authorId: message.author.id,
+    authorTag: message.author.tag,
+    createdTimestamp: message.createdTimestamp,
+    body: message.content || '(No text content)',
+    attachments,
+  });
+  await client.db.set(MAINTENANCE_DM_QUEUE_KEY, queue);
+}
+
+export async function flushMaintenanceDmQueue(client) {
+  const channelId = client.config?.bot?.supportDmLogChannelId;
+  if (!channelId) {
+    return 0;
+  }
+
+  const queue = await client.db.get(MAINTENANCE_DM_QUEUE_KEY, []);
+  if (!Array.isArray(queue)) {
+    throw new Error('Stored maintenance DM queue is invalid.');
+  }
+
+  const channel = await client.channels.fetch(channelId);
+  if (!channel?.guild || !channel.isTextBased() || typeof channel.send !== 'function') {
+    throw new Error(`Support DM log destination ${channelId} is not a sendable server text channel.`);
+  }
+
+  let flushed = 0;
+  for (const queuedDm of queue) {
+    const timestamp = Math.floor((queuedDm.createdTimestamp || Date.now()) / 1000);
+    const attachments = Array.isArray(queuedDm.attachments)
+      ? queuedDm.attachments.filter(Boolean).join('\n')
+      : '';
+    const logContent = [
+      '**Incoming bot DM**',
+      `**From:** ${queuedDm.authorTag} (\`${queuedDm.authorId}\`)`,
+      `**Received:** <t:${timestamp}:F>`,
+      '',
+      queuedDm.body || '(No text content)',
+      attachments ? `\n**Attachments:**\n${attachments}` : '',
+    ].filter(Boolean).join('\n').slice(0, 1900);
+
+    await channel.send({
+      content: logContent,
+      allowedMentions: { parse: [] },
+    });
+    flushed += 1;
+    await client.db.set(MAINTENANCE_DM_QUEUE_KEY, queue.slice(flushed));
+  }
+
+  await client.db.set(MAINTENANCE_DM_QUEUE_KEY, []);
+  return flushed;
 }
