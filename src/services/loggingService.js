@@ -2,10 +2,7 @@ import { EmbedBuilder, ChannelType } from 'discord.js';
 import { getGuildConfig } from './guildConfig.js';
 import { logger } from '../utils/logger.js';
 
-
-
-
-
+const runtimeLoggingOverrides = new Map();
 
 const EVENT_TYPES = {
   
@@ -156,6 +153,17 @@ export async function logEvent({
     }
 
     const config = await getGuildConfig(client, guildId);
+    const runtimeLogging = runtimeLoggingOverrides.get(guildId);
+    if (runtimeLogging) {
+      config.logging = {
+        ...(config.logging || {}),
+        ...runtimeLogging,
+        enabledEvents: {
+          ...(config.logging?.enabledEvents || {}),
+          ...(runtimeLogging.enabledEvents || {})
+        }
+      };
+    }
 
     
     const ignoredUsers = config.logIgnore?.users || [];
@@ -325,7 +333,15 @@ function formatEventType(eventType) {
 
 export async function getLoggingStatus(client, guildId) {
   const config = await getGuildConfig(client, guildId);
-  const logging = config.logging || {};
+  const runtimeLogging = runtimeLoggingOverrides.get(guildId);
+  const logging = runtimeLogging ? {
+    ...(config.logging || {}),
+    ...runtimeLogging,
+    enabledEvents: {
+      ...(config.logging?.enabledEvents || {}),
+      ...(runtimeLogging.enabledEvents || {})
+    }
+  } : (config.logging || {});
 
   return {
     enabled: logging.enabled || false,
@@ -348,7 +364,11 @@ export async function toggleEventLogging(client, guildId, eventTypes, enabled) {
     const { updateGuildConfig } = await import('./guildConfig.js');
     const config = await getGuildConfig(client, guildId);
     
-    const logging = config.logging || { enabled: false, enabledEvents: {} };
+    const runtimeLogging = runtimeLoggingOverrides.get(guildId);
+    const logging = runtimeLogging
+      ? { ...(config.logging || {}), ...runtimeLogging, enabledEvents: { ...(config.logging?.enabledEvents || {}), ...(runtimeLogging.enabledEvents || {}) } }
+      : { enabled: false, enabledEvents: {}, ...(config.logging || {}) };
+    logging.enabledEvents = { ...(logging.enabledEvents || {}) };
     const types = Array.isArray(eventTypes) ? eventTypes : [eventTypes];
     
     types.forEach(type => {
@@ -366,7 +386,12 @@ export async function toggleEventLogging(client, guildId, eventTypes, enabled) {
       }
     });
 
-    await updateGuildConfig(client, guildId, { logging });
+    const saved = await updateGuildConfig(client, guildId, { logging });
+    if (saved === false) {
+      runtimeLoggingOverrides.set(guildId, logging);
+    } else {
+      runtimeLoggingOverrides.delete(guildId);
+    }
     return true;
   } catch (error) {
     logger.error('Error toggling event logging:', error);
@@ -386,11 +411,20 @@ export async function setLoggingChannel(client, guildId, channelId) {
     const { updateGuildConfig } = await import('./guildConfig.js');
     const config = await getGuildConfig(client, guildId);
     
-    const logging = config.logging || { enabled: false, enabledEvents: {} };
+    const runtimeLogging = runtimeLoggingOverrides.get(guildId);
+    const logging = runtimeLogging
+      ? { ...(config.logging || {}), ...runtimeLogging, enabledEvents: { ...(config.logging?.enabledEvents || {}), ...(runtimeLogging.enabledEvents || {}) } }
+      : { enabled: false, enabledEvents: {}, ...(config.logging || {}) };
+    logging.enabledEvents = { ...(logging.enabledEvents || {}) };
     logging.channelId = channelId;
     logging.enabled = true;
 
-    await updateGuildConfig(client, guildId, { logging });
+    const saved = await updateGuildConfig(client, guildId, { logging });
+    if (saved === false) {
+      runtimeLoggingOverrides.set(guildId, logging);
+    } else {
+      runtimeLoggingOverrides.delete(guildId);
+    }
     return true;
   } catch (error) {
     logger.error('Error setting logging channel:', error);
@@ -410,10 +444,19 @@ export async function setLoggingEnabled(client, guildId, enabled) {
     const { updateGuildConfig } = await import('./guildConfig.js');
     const config = await getGuildConfig(client, guildId);
     
-    const logging = config.logging || { enabledEvents: {} };
+    const runtimeLogging = runtimeLoggingOverrides.get(guildId);
+    const logging = runtimeLogging
+      ? { ...(config.logging || {}), ...runtimeLogging, enabledEvents: { ...(config.logging?.enabledEvents || {}), ...(runtimeLogging.enabledEvents || {}) } }
+      : { enabledEvents: {}, ...(config.logging || {}) };
+    logging.enabledEvents = { ...(logging.enabledEvents || {}) };
     logging.enabled = enabled;
 
-    await updateGuildConfig(client, guildId, { logging });
+    const saved = await updateGuildConfig(client, guildId, { logging });
+    if (saved === false) {
+      runtimeLoggingOverrides.set(guildId, logging);
+    } else {
+      runtimeLoggingOverrides.delete(guildId);
+    }
     return true;
   } catch (error) {
     logger.error('Error setting logging enabled:', error);

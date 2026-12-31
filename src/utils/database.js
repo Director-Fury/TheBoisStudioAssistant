@@ -305,8 +305,8 @@ export async function setGuildConfig(client, guildId, config, context = {}) {
 
         const key = getGuildConfigKey(guildId);
         const validated = validateGuildConfigOrThrow(config, { guildId, ...context });
-        await client.db.set(key, validated);
-        return true;
+        const saved = await client.db.set(key, validated);
+        return saved !== false;
     } catch (error) {
         logger.error(`Error saving config for guild ${guildId}`, {
             error,
